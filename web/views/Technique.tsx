@@ -222,11 +222,13 @@ Pas de découpage aléatoire : un joueur sur plusieurs saisons ferait fuiter l'i
         </p>
       </Block>
 
-      <Block title="Variables (38)">
+      <Block title="Variables (40)">
         <F>{`Rang dans le poste : −log(rang)      Score, forme, win rate, stats clés : z-scores par (région, saison, poste)
 Progression sur un an (clip ±2)      Âge − 21.5, âge², âge inconnu      log(1 + parties)
 Niveau de la ligue, 3e division, ancien de 1re division, EMEA Masters / international, import,
-académie d'un club de 1re division (nom de club commun : T1 Esports Academy → T1)
+académie d'un club de 1re division (nom de club commun : T1 Esports Academy → T1, KC Blue → KC ; NA Academy, CBLOL Academy)
+Niveau du club en 2e division, recalculé chaque saison : −log(rang parmi les clubs de 2e division de la région,
+  d'après le score moyen de ses joueurs) et log(1 + parties du club à l'EMEA Masters / international)
 One-hot poste (4) et région (5), interactions rang × poste (4)`}</F>
       </Block>
 

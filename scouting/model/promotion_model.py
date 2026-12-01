@@ -225,6 +225,23 @@ def academies(df):
     return out
 
 
+def add_club_strength(d):
+    """Niveau du club, recalculé chaque saison, parmi les clubs de 2e division de la
+    région : score moyen de ses joueurs (qui inclut le niveau de la ligue) et parcours
+    à l'EMEA Masters / l'international. Les joueurs des meilleurs clubs d'ERL (Galions,
+    KC Blue, Solary, G2 NORD, KOI Fénix en 2026) montent bien plus souvent, à niveau
+    individuel égal (Europe 2020-2025, top 10 % du poste : 18,5 % contre 5,9 %)."""
+    low = d[d["tier"] == "ERL1"]
+    team = low.groupby(["region", "season", "team"]).agg(club_power=("final", "mean"), club_em=("em_games", "max"),
+                                                       club_n=("id", "size")).reset_index()
+    team = team[team["club_n"] >= 3]
+    team["club_rank_pct"] = team.groupby(["region", "season"])["club_power"].rank(pct=True, ascending=False)
+    team["club_count"] = team.groupby(["region", "season"])["team"].transform("size")
+    d = d.drop(columns=[c for c in ("club_rank_pct", "club_em", "club_count") if c in d], errors="ignore")
+    return d.merge(team[["region", "season", "team", "club_rank_pct", "club_em", "club_count"]],
+                   on=["region", "season", "team"], how="left")
+
+
 def zscore(d, col, by):
     g = d.groupby(by)[col]
     z = (d[col] - g.transform("mean")) / g.transform("std").replace(0, np.nan)
@@ -264,13 +281,19 @@ def features(d, with_stats=True):
     X["EMEA Masters / international"] = ((d["em_games"].fillna(0) > 0) | (d["intl_games"].fillna(0) > 0)).astype(float)
     X["Win rate"] = zscore(d, "winrate", grp)
     X["Import"] = [float(not resident(n, c, r)) for n, c, r in zip(d["name"], d["country"], d["region"])]
-    # Académie : seulement en Corée et en Chine, où elle mène vraiment à l'équipe
-    # mère (en Europe, les joueurs de KC Blue montent souvent, mais ailleurs qu'à KC)
+    # Académie d'un club de 1re division (T1 Esports Academy, KC Blue, KOI Fénix,
+    # Vitality.Bee...) : en Corée, en Chine et en Europe (l'Europe aide aussi, avec le
+    # niveau du club ci-dessous ; validation 2023-2025)
     # NA Academy (NAAC, 2020-2022) et CBLOL Academy : ligues des équipes réserves, montées par
     # appel du club mère. Sans ce marqueur, le modèle croyait qu'en NA une ligue plus
     # faible que la NACL fait monter davantage, et surcotait la LRN rattachée à la NA en 2026
-    X["Académie d'un club de 1re division"] = ((d["academy"] & d["region"].isin(["kr", "cn"]))
+    X["Académie d'un club de 1re division"] = ((d["academy"] & d["region"].isin(["kr", "cn", "eu"]))
                                                | d["league_code"].isin(ACADEMY_LEAGUES)).astype(float)
+    # Niveau du club en 2e division (voir add_club_strength), 0 hors 2e division
+    erl1 = (d["tier"] == "ERL1").to_numpy()
+    if "club_rank_pct" in d:
+        X["Rang du club en 2e division"] = -np.log(d["club_rank_pct"].fillna(1.0).clip(0.02, 1).to_numpy()) * erl1
+        X["Parcours du club à l'international"] = np.log1p(d["club_em"].fillna(0).to_numpy()) * erl1
     if with_stats:
         for s in STATS:
             if s not in d:
@@ -441,6 +464,18 @@ def explain(name, r, x, contrib):
         return "A joué l'EMEA Masters / l'international" if x else "Pas d'EMEA Masters / international"
     if name == "Import":
         return "Import (prend une place d'import)" if x else None
+    if name == "Rang du club en 2e division":
+        pct = r.get("club_rank_pct")
+        if pd.isna(pct):
+            return None
+        n, tot = max(1, int(round(pct * r["club_count"]))), int(r["club_count"])
+        if up and pct <= 1 / 3:
+            return f"Club du haut de la 2e division ({r['team']}, {n}{'er' if n == 1 else 'e'} sur {tot})"
+        if not up and pct > 2 / 3:
+            return f"Club du bas de la 2e division ({n}e sur {tot})"
+        return None
+    if name == "Parcours du club à l'international":
+        return "Club qui va loin à l'EMEA Masters / l'international" if up and x > 0 else None
     if name == "Académie d'un club de 1re division":
         return "Académie d'un club de 1re division" if x else None
     if name == "Win rate":
@@ -549,7 +584,7 @@ def what_if(d, X, cur, yv, train_mask, predict, p_cur, level="top"):
 # ---------------------------------------------------------------------------
 def build(verbose=False, level="top"):
     df, labels, official = load(level)
-    d = eligible(df, level)
+    d = add_club_strength(eligible(df, level))
     acad = academies(df)
     d["academy"] = [acad.get((r, s, t), False) for r, s, t in zip(d["region"], d["season"], d["team"])]
     d["y"] = [1.0 if (r, i, s) in labels else 0.0 for r, i, s in zip(d["region"], d["id"], d["season"])]
