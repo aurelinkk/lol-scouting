@@ -74,6 +74,7 @@ export default function DataExplorer({
   mercatoSeason,
   promotionChance = {},
   stayChance = {},
+  clubChance = {},
 }: {
   seasons: number[];
   hasOe: boolean;
@@ -90,6 +91,8 @@ export default function DataExplorer({
   promotionChance?: Record<string, number>;
   /** Probabilité de rester en 1re division (joueurs de 1re division cette saison) */
   stayChance?: Record<string, number>;
+  /** Probabilité d'être recruté par un top club de 2e division (Galions, KC Blue, Solary...) */
+  clubChance?: Record<string, number>;
 }) {
   const region = useRegion();
   const R = REGION_INFO[region];
@@ -481,6 +484,35 @@ export default function DataExplorer({
           );
         },
       });
+    if (isCurrent && Object.keys(clubChance).length)
+      cols.push({
+        id: "club",
+        header: "Top club ERL",
+        accessorFn: (r) => clubChance[r.id],
+        sortUndefined: "last",
+        sortDescFirst: true,
+        meta: {
+          align: "right",
+          group: "score",
+          title: `Probabilité d'être recruté en ${season + 1} par un club du haut tiers de la 2e division de sa région (en Europe : Galions, KC Blue, Solary, G2 NORD, KOI Fénix...), venant d'un autre club. Appris sur les vraies recrues 2020-2025. Pour scouter comme un club d'ERL : joueurs confirmés, solides à l'EMEA Masters, pas seulement les futurs joueurs de LEC.`,
+        } satisfies Meta,
+        cell: ({ getValue }) => {
+          const v = getValue() as number | undefined;
+          if (v === undefined) return <span className="text-ink-3">–</span>;
+          const pct = Math.round(v * 100);
+          return (
+            <span
+              className="inline-block min-w-10 rounded px-1 text-xs font-semibold tabular-nums"
+              style={{
+                background: `color-mix(in srgb, var(--series-3) ${Math.min(55, Math.round(v * 60))}%, transparent)`,
+                color: v >= 0.4 ? "var(--text)" : "var(--text-2)",
+              }}
+            >
+              {pct < 1 ? "<1" : pct} %
+            </span>
+          );
+        },
+      });
     if (isCurrent && Object.keys(stayChance).length)
       cols.push({
         id: "stay",
@@ -567,7 +599,7 @@ export default function DataExplorer({
     return cols;
     // renderPlayer / renderClub lisent watch, promoOf... : recréées avec eux
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCurrent, season, region, hasContracts, contracts, f.sansniveau, f.lec, hasTrend, R, hasOe, watch.list, promoOf, signedOf, promotionChance, stayChance, liveChance]);
+  }, [isCurrent, season, region, hasContracts, contracts, f.sansniveau, f.lec, hasTrend, R, hasOe, watch.list, promoOf, signedOf, promotionChance, stayChance, liveChance, clubChance]);
 
   // Colonnes affichées : choix mémorisé dans ce navigateur
   const [visibility, setVisibility] = useState<VisibilityState>({});
@@ -654,6 +686,35 @@ export default function DataExplorer({
 
   return (
     <div className="space-y-3">
+      {/* Vues rapides : selon pour qui on scoute */}
+      {isCurrent && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Vues rapides">
+          <span className="text-xs uppercase tracking-wide text-ink-3">Je scoute pour</span>
+          {(
+            [
+              { key: "final", label: "Meilleurs joueurs", hint: "Les meilleurs au score cette saison, tous âges (hors 1re division)", set: { tri: null, libres: null, age: null } },
+              { key: "promo", label: `Prospects ${R.top}`, hint: `Les plus proches d'une place en 1re division (${R.top} ou ailleurs) : modèle de montée`, set: { tri: "promo", libres: null, age: null } },
+              { key: "club", label: "Top club ERL", hint: "Les plus susceptibles d'être recrutés par un club du haut de la 2e division (Galions, KC Blue, Solary...), sans club pour la saison prochaine", set: { tri: "club", libres: true, age: null } },
+            ] as const
+          ).map((v) => {
+            const active = (f.tri || "final") === v.key && (v.key !== "club" || f.libres);
+            return (
+              <button
+                key={v.key}
+                onClick={() => setF({ ...v.set, lec: null, niveau: null, ligue: null, ordre: null })}
+                title={v.hint}
+                aria-pressed={active}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  active ? "border-accent bg-accent/15 text-ink" : "border-border text-ink-2 hover:border-accent hover:text-ink"
+                }`}
+              >
+                {v.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Filtres */}
       <section
         aria-label="Filtres"

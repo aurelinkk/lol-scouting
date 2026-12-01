@@ -827,6 +827,12 @@ def main(verbose=False):
         data["stay"] = stay_model.build(verbose)
     except Exception as e:
         print(f"  (modèle de maintien non calculé : {e})")
+    # Recrue d'un top club de 2e division (scouter pour un club d'ERL, pas seulement de LEC)
+    try:
+        from scouting.model import club_model
+        data["club"] = club_model.build(verbose)
+    except Exception as e:
+        print(f"  (modèle recrue top club non calculé : {e})")
     # Historique du marché (destinations, rotation) : chances « en direct » du site
     try:
         from scouting.model import market

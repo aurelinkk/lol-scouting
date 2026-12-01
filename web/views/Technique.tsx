@@ -243,6 +243,18 @@ One-hot poste (4) et région (5), interactions rang × poste (4)`}</F>
         </div>
       </Block>
 
+      {m.club && (
+        <Block title="Recrue d'un top club de 2e division (model/club_model.py)">
+          <F>{`Joueurs : 2e et 3e division (comme le modèle de montée)
+Cible : la saison suivante, joueur principal d'un club du haut tiers de la 2e division de sa région
+  (clubs classés par score moyen de leurs joueurs), autre que son club actuel
+Variables : celles du modèle de montée + score à l'EMEA Masters / international
+${m.club.model}, λ = ${m.club.lambda}
+Validation ${(m.club.validated_on ?? []).join(", ")} : AUC ${m.club.validation.auc.toFixed(3)} (score seul ${m.club.baseline.auc.toFixed(3)}) · test : AUC ${m.club.forward.auc.toFixed(3)}
+Environ 200 recrues par an en Europe : bien moins prévisible qu'une montée (marché, prix, duos)`}</F>
+        </Block>
+      )}
+
       {m.market && (
         <Block title="Chances en direct (model/market.py + lib/mercato/chances.ts)">
           <F>{`direct = chance du modèle × Σ régions [ part des destinations × min(1, places libres / rotation) ]

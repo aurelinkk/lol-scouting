@@ -331,6 +331,42 @@ export default function PlayerView({ id, region }: { id: string; region: Region 
       })()}
 
       {(() => {
+        const club = getPromotionModel()?.club;
+        const c = club?.players[region]?.[id];
+        if (!club || !c) return null;
+        return (
+          <Section title={`Chance d'être recruté par un top club de ${tierName("ERL1", region)} en ${club.target}`}>
+            <div className="flex flex-wrap items-start gap-5">
+              <div>
+                <div className="text-3xl font-bold tabular-nums" style={{ color: "var(--series-3)" }}>
+                  {c.p < 0.01 ? "<1" : Math.round(c.p * 100)} %
+                </div>
+                <div className="text-xs text-ink-3">{c.rank_role === 1 ? "1re" : `${c.rank_role}e`} chance de son poste en {R.short}</div>
+              </div>
+              <div className="min-w-60 flex-1">
+                <div className="mb-1 text-[11px] uppercase tracking-wide text-ink-3">Ce qui pèse le plus</div>
+                <ul className="space-y-0.5 text-sm">
+                  {c.factors.map(([name, v]) => (
+                    <li key={name} className="flex items-center gap-2">
+                      <span style={{ color: v >= 0 ? "var(--good-text)" : "var(--critical)" }}>{v >= 0 ? "▲" : "▼"}</span>
+                      <span>{name}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="w-full text-xs text-ink-3">
+                Pour scouter comme un club de 2e division : probabilité de rejoindre un club du haut tiers de la 2e division de sa
+                région (en Europe : Galions, KC Blue, Solary, G2 NORD, KOI Fénix...), venant d&apos;un autre club. Appris sur les
+                vraies recrues {club.trained_on.join(", ")} ; AUC {club.validation.auc.toFixed(2)} (score seul{" "}
+                {club.baseline.auc.toFixed(2)}). Ces recrues sont moins prévisibles qu&apos;une montée : le marché (prix,
+                disponibilité, duo) compte beaucoup.
+              </p>
+            </div>
+          </Section>
+        );
+      })()}
+
+      {(() => {
         const stay = getPromotionModel()?.stay;
         const c = stay?.players[region]?.[id];
         if (!stay || !c) return null;

@@ -106,6 +106,8 @@ export interface PromotionModel {
   tier2?: PromotionModel;
   /** Maintien : joueurs de 1re division encore en 1re division la saison suivante */
   stay?: StayModel;
+  /** Recrue d'un top club de 2e division (même format que le modèle de montée) */
+  club?: PromotionModel & { top_share: number };
   /** Historique du marché : destinations (région|origine|niveau -> part par région) et rotation par poste */
   market?: {
     destinations: Record<string, { n: number; to: Partial<Record<Region, number>> }>;

@@ -93,6 +93,9 @@ export default function DonneesPage({ region }: { region: Region }) {
           promotionChance={Object.fromEntries(
             Object.entries(getPromotionModel()?.players[region] ?? {}).map(([id, v]) => [id, v.p]),
           )}
+          clubChance={Object.fromEntries(
+            Object.entries(getPromotionModel()?.club?.players[region] ?? {}).map(([id, v]) => [id, v.p]),
+          )}
           stayChance={Object.fromEntries(
             Object.entries(getPromotionModel()?.stay?.players[region] ?? {}).map(([id, v]) => [id, v.p]),
           )}
