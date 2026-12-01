@@ -28,33 +28,105 @@ import pandas as pd
 from scouting.model import promotion_model as pm
 
 TOP_SHARE = 1 / 3
+# Niveaux de club (division, puis rang du club dans sa division d'après le score moyen
+# de ses joueurs) : un club recrute des joueurs de son niveau. KC Blue Stars (LFL2) est
+# aussi fort que des clubs d'ERL1, mais n'attire pas NightSlayer : la division compte.
+BANDS = {
+    "erl1_top": "Haut de la 2e division",
+    "erl1": "Reste de la 2e division",
+    "erl2_top": "Haut de la 3e division",
+    "erl2": "Reste de la 3e division",
+}
+
+
+def club_table(df):
+    """(région, saison, équipe) -> (division, rang en % dans sa division)."""
+    low = df[df["tier"].isin(["ERL1", "ERL2"])]
+    team = low.groupby(["region", "season", "team", "tier"]).agg(power=("final", "mean"), n=("id", "size")).reset_index()
+    team = team[team["n"] >= 3].sort_values("n").drop_duplicates(["region", "season", "team"], keep="last")
+    team["pct"] = team.groupby(["region", "season", "tier"])["power"].rank(pct=True, ascending=False)
+    return {(r, s, t): (tier, p) for r, s, t, tier, p in zip(team["region"], team["season"], team["team"], team["tier"], team["pct"])}
+
+
+def band_of(tier, pct):
+    if tier == "ERL1":
+        return "erl1_top" if pct <= TOP_SHARE else "erl1"
+    if tier == "ERL2":
+        return "erl2_top" if pct <= 0.5 else "erl2"
+    return None
 
 
 def club_ranks(df):
     """(région, saison, équipe) -> rang en pourcentage parmi les clubs de 2e division."""
-    low = df[df["tier"] == "ERL1"]
-    team = low.groupby(["region", "season", "team"]).agg(power=("final", "mean"), n=("id", "size")).reset_index()
-    team = team[team["n"] >= 3]
-    team["pct"] = team.groupby(["region", "season"])["power"].rank(pct=True, ascending=False)
-    return {(r, s, t): p for r, s, t, p in zip(team["region"], team["season"], team["team"], team["pct"])}
+    return {k: p for k, (tier, p) in club_table(df).items() if tier == "ERL1"}
 
 
-def labels_for(df, d):
-    """1 si le joueur est, la saison suivante, joueur principal d'un top club de 2e division
-    (autre que le sien). Pour la dernière saison : inconnu (NaN)."""
-    ranks = club_ranks(df)
+def labels_for(df, d, band="erl1_top", table=None):
+    """1 si le joueur est, la saison suivante, joueur principal d'un club de ce niveau
+    (autre que le sien). Niveau du club : celui de la saison du recrutement (sinon la
+    suivante). Pour la dernière saison : inconnu (NaN)."""
+    table = table or club_table(df)
     main = df.sort_values("games", ascending=False).drop_duplicates(["region", "season", "id"])
-    nxt = {(r, s, i): (t, tier) for r, s, i, t, tier in zip(main["region"], main["season"], main["id"], main["team"], main["tier"])}
+    nxt = {(r, s, i): t for r, s, i, t in zip(main["region"], main["season"], main["id"], main["team"])}
     last = int(df["season"].max())
     y = []
     for r, s, i, team in zip(d["region"], d["season"], d["id"], d["team"]):
         if s >= last:
             y.append(np.nan)
             continue
-        t2, tier2 = nxt.get((r, s + 1, i), (None, None))
-        pct = ranks.get((r, s, t2), ranks.get((r, s + 1, t2))) if t2 else None
-        y.append(float(tier2 == "ERL1" and t2 != team and pct is not None and pct <= TOP_SHARE))
+        t2 = nxt.get((r, s + 1, i))
+        info = (table.get((r, s, t2)) or table.get((r, s + 1, t2))) if t2 else None
+        y.append(float(bool(info) and t2 != team and band_of(*info) == band))
     return np.array(y, dtype=float)
+
+
+def bands(df, d, X):
+    """Un modèle par niveau de club (grille réduite) : chance de signer dans un club de
+    ce niveau la saison suivante. Pour la page Besoins : candidats réalistes d'un club."""
+    table = club_table(df)
+    last = int(d["season"].max())
+    seasons = sorted(s for s in d["season"].unique() if s < last)
+    recent = [s for s in seasons if s >= pm.RECENT_FROM] or seasons
+    old = [s for s in seasons if s not in recent]
+    ev = d["season"].isin(recent).to_numpy()
+    Xn = X.to_numpy()
+    base_cols = [c for c in ("Score dans son poste", "Rang dans son poste") if c in X] + [c for c in X if c.startswith("Région")]
+    cur = (d["season"] == last).to_numpy()
+    out = {"labels": BANDS, "models": {}, "teams": {}}
+    for band in BANDS:
+        y = labels_for(df, d, band, table)
+        train = (d["season"] < last).to_numpy() & ~np.isnan(y)
+        yv = np.nan_to_num(y)
+        best = None
+        for w_old in ((0.5, 1.0) if old else (1.0,)):
+            sw = np.where(d["season"].isin(old), w_old, 1.0) * train
+            for lam in (3, 10, 30):
+                m = pm.metrics(yv[ev], pm.backtest(d, yv, Xn, lam, recent, sw)[ev], d[ev])
+                if best is None or m["logloss"] < best[0]["logloss"]:
+                    best = (m, lam, w_old)
+        _, lam, w_old = best
+        sw = np.where(d["season"].isin(old), w_old, 1.0) * train
+        p_cv = pm.backtest(d, yv, Xn, lam, recent, sw)
+        if pm.lgb is not None:
+            p_cv = (p_cv + pm.backtest(d, yv, Xn, lam, recent, sw, boost=True)) / 2
+        cv = pm.metrics(yv[ev], p_cv[ev], d[ev])
+        baseline = pm.metrics(yv[ev], pm.backtest(d, yv, X[base_cols].to_numpy(), 10, recent, sw)[ev], d[ev])
+        fit = train & (sw > 0)
+        p_cur = pm.Logit(lam).fit(Xn[fit], yv[fit], sw[fit]).predict(Xn[cur])
+        if pm.lgb is not None:
+            p_cur = (p_cur + pm.lgbm_predict(pm.lgbm_fit(Xn[fit], yv[fit], sw[fit]), Xn[cur])) / 2
+        players = {}
+        for (r, i), p in zip(zip(d.loc[cur, "region"], d.loc[cur, "id"]), p_cur):
+            players.setdefault(r, {})[i] = round(float(p), 3)
+        out["models"][band] = {"label": BANDS[band], "signings": int(yv[train].sum()), "auc": cv["auc"],
+                               "baseline_auc": baseline["auc"], "players": players}
+        print(f"  Recrue {BANDS[band].lower()} : {int(yv[train].sum())} arrivées apprises ; "
+              f"validation AUC {cv['auc']:.3f} (score seul {baseline['auc']:.3f})")
+    # Niveau de chaque club la dernière saison (pour la page Besoins)
+    for (r, s, t), (tier, p) in table.items():
+        if s == last:
+            out["teams"].setdefault(r, {})[t] = band_of(tier, p)
+    return out
 
 
 def features(d, with_stats=True):
@@ -69,7 +141,7 @@ def build(verbose=False):
     d = pm.add_club_strength(pm.eligible(df, "top"))
     acad = pm.academies(df)
     d["academy"] = [acad.get((r, s, t), False) for r, s, t in zip(d["region"], d["season"], d["team"])]
-    y = labels_for(df, d)
+    y = labels_for(df, d, "erl1_top")
     last = int(d["season"].max())
     train = (d["season"] < last).to_numpy() & ~np.isnan(y)
     yv = np.nan_to_num(y)
@@ -147,6 +219,7 @@ def build(verbose=False):
             "p": round(float(r["p"]), 4), "rank_role": int(r["prank"]), "factors": factors}
 
     coefs = sorted(((c_, round(float(w), 3)) for c_, w in zip(cols, model.w[1:])), key=lambda x: -abs(x[1]))
+    band_models = bands(df, d, X)
     if verbose:
         for k, m in sorted(results.items()):
             print(f"  club stats={k[0]!s:5} lambda={k[1]:<3} poids anciens={k[2]:<5} AUC {m['auc']:.3f} logloss {m['logloss']:.4f}")
@@ -159,4 +232,5 @@ def build(verbose=False):
         "model": "Régression logistique + LightGBM (moyenne)" if mix else "Régression logistique",
         "with_stats": with_stats, "lambda": lam, "old_weight": w_old,
         "validation": cv, "forward": forward, "baseline": baseline, "coefficients": coefs[:16], "players": players,
+        "bands": band_models,
     }

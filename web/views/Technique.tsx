@@ -251,7 +251,11 @@ Cible : la saison suivante, joueur principal d'un club du haut tiers de la 2e di
 Variables : celles du modèle de montée + score à l'EMEA Masters / international
 ${m.club.model}, λ = ${m.club.lambda}
 Validation ${(m.club.validated_on ?? []).join(", ")} : AUC ${m.club.validation.auc.toFixed(3)} (score seul ${m.club.baseline.auc.toFixed(3)}) · test : AUC ${m.club.forward.auc.toFixed(3)}
-Environ 200 recrues par an en Europe : bien moins prévisible qu'une montée (marché, prix, duos)`}</F>
+Environ 200 recrues par an en Europe : bien moins prévisible qu'une montée (marché, prix, duos)
+Un modèle par niveau de club (page Besoins, « recrues réalistes ») : haut / reste de la 2e division
+  (tiers supérieur des clubs d'ERL1), haut / reste de la 3e division (moitié supérieure des clubs d'ERL2) ;
+  la division compte autant que la force : KC Blue Stars (LFL2) n'attire pas les joueurs des tops clubs d'ERL1${
+  m.club.bands ? "\n" + Object.values(m.club.bands.models).map((b) => `  ${b.label} : ${b.signings} arrivées, AUC ${b.auc.toFixed(3)} (score seul ${b.baseline_auc.toFixed(3)})`).join("\n") : ""}`}</F>
         </Block>
       )}
 

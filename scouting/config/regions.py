@@ -21,7 +21,8 @@ import os
 REGIONS = {
     "eu": {"data": "data", "web": "", "home": ("EMEA",),
            "top": ("LoL EMEA Championship", "Europe League Championship Series"), "top_name": "LEC",
-           "has_em": True, "roster_tiers": ("LEC", "ERL1")},
+           # ERL2 (LFL2, PRM2...) aussi : besoins des clubs de 3e division (KC Blue Stars)
+           "has_em": True, "roster_tiers": ("LEC", "ERL1", "ERL2")},
     "na": {"data": "data/na", "web": "/na", "home": ("North America", "Americas"),
            "top": ("League of Legends Championship Series",
                    "League of Legends Championship of The Americas North",

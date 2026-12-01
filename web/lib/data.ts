@@ -107,13 +107,22 @@ export interface PromotionModel {
   /** Maintien : joueurs de 1re division encore en 1re division la saison suivante */
   stay?: StayModel;
   /** Recrue d'un top club de 2e division (même format que le modèle de montée) */
-  club?: PromotionModel & { top_share: number };
+  club?: PromotionModel & {
+    top_share: number;
+    /** Un modèle par niveau de club : chance de signer dans un club de ce niveau ; niveau de chaque club */
+    bands?: {
+      labels: Record<ClubBand, string>;
+      models: Record<ClubBand, { label: string; signings: number; auc: number; baseline_auc: number; players: Partial<Record<Region, Record<string, number>>> }>;
+      teams: Partial<Record<Region, Record<string, ClubBand>>>;
+    };
+  };
   /** Historique du marché : destinations (région|origine|niveau -> part par région) et rotation par poste */
   market?: {
     destinations: Record<string, { n: number; to: Partial<Record<Region, number>> }>;
     rotation: Partial<Record<Region, Record<string, number>>>;
   };
 }
+export type ClubBand = "erl1_top" | "erl1" | "erl2_top" | "erl2";
 export interface StayMetrics { n: number; stayed: number; auc: number; logloss: number; brier: number }
 export interface StayModel {
   season: number;

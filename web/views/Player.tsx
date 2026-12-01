@@ -342,6 +342,24 @@ export default function PlayerView({ id, region }: { id: string; region: Region 
                   {c.p < 0.01 ? "<1" : Math.round(c.p * 100)} %
                 </div>
                 <div className="text-xs text-ink-3">{c.rank_role === 1 ? "1re" : `${c.rank_role}e`} chance de son poste en {R.short}</div>
+                {club.bands && (
+                  <div className="mt-2 space-y-0.5 text-xs">
+                    <div className="text-[11px] uppercase tracking-wide text-ink-3">Où il peut signer en {club.target}</div>
+                    {(Object.keys(club.bands.models) as (keyof typeof club.bands.models)[]).map((b) => {
+                      const v = club.bands!.models[b].players[region]?.[id];
+                      if (v === undefined) return null;
+                      return (
+                        <div key={b} className="flex items-center gap-2">
+                          <span className="w-44 text-ink-2">{club.bands!.labels[b]}</span>
+                          <span className="h-1.5 w-20 overflow-hidden rounded bg-surface-2">
+                            <span className="block h-full" style={{ width: `${Math.min(100, v * 100)}%`, background: "var(--series-3)" }} />
+                          </span>
+                          <span className="tabular-nums">{Math.round(v * 100)} %</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <div className="min-w-60 flex-1">
                 <div className="mb-1 text-[11px] uppercase tracking-wide text-ink-3">Ce qui pèse le plus</div>

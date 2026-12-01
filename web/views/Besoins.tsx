@@ -22,6 +22,11 @@ export function needsData(region: Region) {
   const model = getPromotionModel();
   const upOf = model?.players[region] ?? {};
   const clubOf = model?.club?.players[region] ?? {};
+  const bandModels = model?.club?.bands?.models;
+  const bandsOf = (id: string) =>
+    bandModels
+      ? (Object.fromEntries(Object.entries(bandModels).map(([b, m]) => [b, m.players[region]?.[id]])) as Candidate["bands"])
+      : undefined;
   const byRole = new Map<string, Candidate[]>();
   for (const r of rankings
     .filter((x) => x.season === season && x.games >= 8)
@@ -30,11 +35,12 @@ export function needsData(region: Region) {
     // les mieux classés, plus tous les joueurs de 1re division (ceux sans club
     // sont toujours proposés, même un peu plus bas)
     // (plus les joueurs que les modèles mettent en avant, même plus bas au score)
-    if (list.length >= POOL_PER_ROLE && r.tier !== "LEC" && (clubOf[r.id]?.p ?? 0) < 0.2 && (upOf[r.id]?.p ?? 0) < 0.1) continue;
+    const bestBand = Math.max(0, ...Object.values(bandsOf(r.id) ?? {}).map((x) => x ?? 0));
+    if (list.length >= POOL_PER_ROLE && r.tier !== "LEC" && (clubOf[r.id]?.p ?? 0) < 0.2 && (upOf[r.id]?.p ?? 0) < 0.1 && bestBand < 0.12) continue;
     list.push({
       id: r.id, name: r.name, role: r.role, team: r.current_team || r.team, league: r.league_code, tier: r.tier,
       final: r.final, age: r.age, country: r.country, photo: r.photo,
-      up: upOf[r.id]?.p, club: clubOf[r.id]?.p,
+      up: upOf[r.id]?.p, club: clubOf[r.id]?.p, bands: bandsOf(r.id),
     });
     byRole.set(r.role, list);
   }
@@ -81,6 +87,9 @@ export function needsData(region: Region) {
     foreign,
     // signatures dans les autres régions (Noah -> BNK FEARX) : plus proposés
     abroad: publishedAbroad(region),
+    // niveau de chaque club (haut / reste de la 2e ou 3e division) et libellés
+    teamBands: model?.club?.bands?.teams[region] ?? {},
+    bandLabels: model?.club?.bands?.labels,
     rankSeason: season,
   };
 }
@@ -123,6 +132,8 @@ export default function BesoinsPage({ region }: { region: Region }) {
         countries={data.countries}
         foreign={data.foreign}
         abroad={data.abroad}
+        teamBands={data.teamBands}
+        bandLabels={data.bandLabels}
       />
     </div>
   );

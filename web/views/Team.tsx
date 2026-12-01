@@ -445,6 +445,8 @@ export default function TeamView({ slug, region }: { slug: string; region: Regio
             countries={needs.countries}
             foreign={needs.foreign}
             abroad={needs.abroad}
+            teamBands={needs.teamBands}
+            bandLabels={needs.bandLabels}
             only={[teamName]}
           />
         </Section>

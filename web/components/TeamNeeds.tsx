@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { MercatoSlot, MercatoTeam } from "./MercatoBoard";
 import { fmtScore } from "@/lib/format";
+import type { ClubBand } from "@/lib/data";
 import { contractsFromMercato, mergeSigned, type Signed, signedFromMercato } from "@/lib/mercato/signed";
 import { useLiveMercato } from "@/lib/mercato/useLive";
 import { isResident, originLabel, originOf } from "@/lib/origin";
@@ -32,16 +33,19 @@ export interface Candidate {
   /** Chance de montée en 1re division / d'être recruté par un top club de 2e division (modèles) */
   up?: number;
   club?: number;
+  /** Chance de signer dans un club de chaque niveau (haut / reste de la 2e ou 3e division) */
+  bands?: Partial<Record<ClubBand, number>>;
 }
 
-type SortKey = "final" | "up" | "club";
+type SortKey = "fit" | "final" | "up" | "club";
 const SORTS: { key: SortKey; label: string; hint: string }[] = [
+  { key: "fit", label: "Recrues réalistes", hint: "Chance de signer dans un club du même niveau que ce club (haut ou reste de la 2e / 3e division), d'après les vraies arrivées 2020-2025" },
   { key: "final", label: "Score", hint: "Les meilleurs au score cette saison" },
   { key: "up", label: "Prospects 1re division", hint: "Chance de montée en 1re division (modèle de montée)" },
   { key: "club", label: "Recrue top club 2e division", hint: "Chance d'être recruté par un club du haut de la 2e division (Galions, KC Blue, Solary...)" },
 ];
 const AGES: { value: number | null; label: string }[] = [
-  { value: null, label: "tous" }, { value: 21.9, label: "≤ 21" }, { value: 23.9, label: "≤ 23" }, { value: MAX_AGE, label: "≤ 26" },
+  { value: null, label: "tous" }, { value: 19.99, label: "≤ 19" }, { value: 21.9, label: "≤ 21" }, { value: 23.9, label: "≤ 23" }, { value: MAX_AGE, label: "≤ 26" },
 ];
 
 const ROLES = ["Top", "Jungle", "Mid", "Bot", "Support"];
@@ -74,6 +78,8 @@ export default function TeamNeeds({
   countries,
   foreign = [],
   abroad = {},
+  teamBands = {},
+  bandLabels,
   only,
 }: {
   region: Region;
@@ -86,6 +92,9 @@ export default function TeamNeeds({
   foreign?: { region: Region; label: string; byRole: Record<string, Candidate[]> }[];
   /** Signatures dans les mercatos des autres régions */
   abroad?: Record<string, Signed>;
+  /** Niveau de chaque club (dernière saison) et libellés des niveaux */
+  teamBands?: Record<string, ClubBand>;
+  bandLabels?: Record<ClubBand, string>;
   /** Page équipe : n'afficher que cette équipe (le reste du mercato sert pour les joueurs déjà signés) */
   only?: string[];
 }) {
@@ -113,10 +122,16 @@ export default function TeamNeeds({
   const lowLeague = (topTeams[0]?.tier ?? "LEC") !== "LEC";
   // Tri et âge : prospects / score pour la 1re division, recrues de top club pour la 2e division
   const [sortBy, setSortBy] = useState<SortKey | null>(null);
-  const sortKey: SortKey = sortBy ?? (lowLeague ? "club" : "final");
+  const sortKey: SortKey = sortBy ?? (lowLeague ? "fit" : "final");
+  // Niveau d'un club : calculé sur la dernière saison, sinon d'après sa division
+  const bandOf = (t: MercatoTeam): ClubBand | null =>
+    t.tier === "LEC" ? null : teamBands[t.team] ?? (t.former_team ? teamBands[t.former_team] : undefined) ?? (t.tier === "ERL2" ? "erl2" : "erl1");
   const [ageMax, setAgeMax] = useState<number | null | undefined>(undefined);
   const maxAge = ageMax === undefined ? (lowLeague ? null : MAX_AGE) : ageMax;
-  const valueOf = (c: Candidate) => (sortKey === "final" ? c.final : (c[sortKey] ?? -1));
+  const valueOf = (c: Candidate, band: ClubBand | null) =>
+    sortKey === "final" ? c.final : sortKey === "fit" ? (band ? c.bands?.[band] ?? -1 : c.up ?? -1) : (c[sortKey] ?? -1);
+  const shownValue = (c: Candidate, band: ClubBand | null) =>
+    sortKey === "fit" ? (band ? c.bands?.[band] : c.up) : sortKey === "final" ? undefined : c[sortKey];
 
   const countryOfName = (name: string): string | undefined =>
     Object.values(pool).flat().find((c) => c.name === name)?.country ?? countries[name] ?? countries[short(name)];
@@ -201,6 +216,7 @@ export default function TeamNeeds({
           const slots = ROLES.map((role) => t.slots.find((s) => s.role === role)).filter(Boolean) as MercatoSlot[];
           const roster = slots.flatMap((s) => [s.after, ...(s.after_extra ?? [])]).filter(Boolean).map((p) => p!.name);
           const imports = roster.filter((n) => !isResident(countryOfName(n), n, region));
+          const band = bandOf(t);
           return (
             <section key={t.team} className="card p-3">
               <header className="mb-2 flex items-center gap-2">
@@ -208,6 +224,11 @@ export default function TeamNeeds({
                 <h2 className="font-semibold">
                   {only ? t.team : <Link href={teamLink(region, t.team)} className="hover:underline">{t.team}</Link>}
                 </h2>
+                {band && bandLabels && (
+                  <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink-2" title="Niveau du club (division et rang de ses joueurs au score) : les candidats « réalistes » sont ceux qui signent dans des clubs de ce niveau">
+                    {bandLabels[band]}
+                  </span>
+                )}
                 <span
                   className="ml-auto rounded border border-border px-1.5 py-0.5 text-[11px] text-ink-3"
                   title={imports.length ? `Imports : ${imports.map(short).join(", ")}` : "Aucun import"}
@@ -231,7 +252,7 @@ export default function TeamNeeds({
                     .filter((c) => !taken.has(short(c.name)) && !signed[c.id])
                     .filter((c) => maxAge === null || c.age === undefined || c.age <= maxAge)
                     .filter((c) => lowLeague || importOk || isResident(c.country, c.name, region))
-                    .sort((a, b) => valueOf(b) - valueOf(a));
+                    .sort((a, b) => valueOf(b, band) - valueOf(a, band));
                   const n = more[key] ? LONG_LIST : SHORT_LIST;
                   const top = available.slice(0, n);
                   // joueurs de 1re division sans club : toujours proposés, même plus bas
@@ -301,16 +322,20 @@ export default function TeamNeeds({
                                     {year <= season - 1 ? "fin de contrat" : `sous contrat → ${year}`}
                                   </span>
                                 )}
-                                {sortKey !== "final" && c[sortKey] !== undefined && (
+                                {shownValue(c, band) !== undefined && (
                                   <span
                                     className="ml-auto shrink-0 rounded px-1 text-[10px] font-semibold tabular-nums"
-                                    style={{ background: `color-mix(in srgb, ${sortKey === "up" ? "var(--gold)" : "var(--series-3)"} 35%, transparent)` }}
-                                    title={sortKey === "up" ? "Chance de montée en 1re division" : "Chance d'être recruté par un top club de 2e division"}
+                                    style={{ background: `color-mix(in srgb, ${sortKey === "up" || (sortKey === "fit" && !band) ? "var(--gold)" : "var(--series-3)"} 35%, transparent)` }}
+                                    title={
+                                      sortKey === "fit"
+                                        ? band && bandLabels ? `Chance de signer dans un club du niveau « ${bandLabels[band]} »` : "Chance de montée en 1re division"
+                                        : sortKey === "up" ? "Chance de montée en 1re division" : "Chance d'être recruté par un top club de 2e division"
+                                    }
                                   >
-                                    {Math.round(c[sortKey]! * 100)} %
+                                    {Math.round(shownValue(c, band)! * 100)} %
                                   </span>
                                 )}
-                                <span className={`${sortKey === "final" ? "ml-auto " : ""}shrink-0 font-semibold tabular-nums`}>{fmtScore(c.final)}</span>
+                                <span className={`${shownValue(c, band) === undefined ? "ml-auto " : ""}shrink-0 font-semibold tabular-nums`}>{fmtScore(c.final)}</span>
                               </li>
                             );
                           })}
