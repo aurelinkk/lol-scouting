@@ -1,8 +1,9 @@
 import RegionMissing from "@/components/RegionMissing";
 import TeamNeeds, { type Candidate } from "@/components/TeamNeeds";
 import { MAX_AGE } from "@/lib/needs";
-import { getMercato, getPlayers, getRankings, hasRegion } from "@/lib/data";
+import { getMercato, getPlayers, getPromotionModel, getRankings, hasRegion } from "@/lib/data";
 import { signedFromMercato } from "@/lib/mercato/signed";
+import { publishedAbroad } from "@/lib/mercato/abroad";
 import { type Region, REGION_INFO, REGIONS } from "@/lib/region";
 import { convertScore } from "@/lib/world";
 
@@ -18,6 +19,9 @@ export function needsData(region: Region) {
   // Viviers : joueurs de la dernière saison, par poste, les mieux classés d'abord
   const rankings = getRankings(region);
   const season = Math.max(...rankings.map((r) => r.season));
+  const model = getPromotionModel();
+  const upOf = model?.players[region] ?? {};
+  const clubOf = model?.club?.players[region] ?? {};
   const byRole = new Map<string, Candidate[]>();
   for (const r of rankings
     .filter((x) => x.season === season && x.games >= 8)
@@ -25,10 +29,12 @@ export function needsData(region: Region) {
     const list = byRole.get(r.role) ?? [];
     // les mieux classés, plus tous les joueurs de 1re division (ceux sans club
     // sont toujours proposés, même un peu plus bas)
-    if (list.length >= POOL_PER_ROLE && r.tier !== "LEC") continue;
+    // (plus les joueurs que les modèles mettent en avant, même plus bas au score)
+    if (list.length >= POOL_PER_ROLE && r.tier !== "LEC" && (clubOf[r.id]?.p ?? 0) < 0.2 && (upOf[r.id]?.p ?? 0) < 0.1) continue;
     list.push({
       id: r.id, name: r.name, role: r.role, team: r.current_team || r.team, league: r.league_code, tier: r.tier,
       final: r.final, age: r.age, country: r.country, photo: r.photo,
+      up: upOf[r.id]?.p, club: clubOf[r.id]?.p,
     });
     byRole.set(r.role, list);
   }
@@ -73,6 +79,8 @@ export function needsData(region: Region) {
     pool: Object.fromEntries(byRole) as Record<string, Candidate[]>,
     countries,
     foreign,
+    // signatures dans les autres régions (Noah -> BNK FEARX) : plus proposés
+    abroad: publishedAbroad(region),
     rankSeason: season,
   };
 }
@@ -89,9 +97,10 @@ export default function BesoinsPage({ region }: { region: Region }) {
       <div>
         <h1 className="text-xl font-semibold">Besoins des équipes · {mercatoSeason}</h1>
         <p className="text-sm text-ink-2">
-          Pour chaque équipe de {R.top}, les postes encore à pourvoir ou pas officialisés pour {mercatoSeason}, et les
-          meilleurs joueurs disponibles à ce poste (classement {season} de l&apos;onglet Données, {MAX_AGE} ans maximum), joueurs
-          de {R.top} sans club compris. Suit le mercato en direct : un transfert dans Rosters change aussitôt les besoins.
+          Pour chaque équipe de la ligue choisie ({R.top} ou 2e division), les postes encore à pourvoir ou pas officialisés pour{" "}
+          {mercatoSeason}, et les meilleurs joueurs disponibles à ce poste (classement {season} de l&apos;onglet Données), joueurs
+          de {R.top} sans club compris. Tri au choix : score, chance de montée en {R.top} (prospects), ou chance d&apos;être recruté
+          par un top club de 2e division (joueurs confirmés pour gagner tout de suite). Suit le mercato en direct.
         </p>
         <p className="mt-1 text-xs text-ink-3">
           {region === "kr"
@@ -113,6 +122,7 @@ export default function BesoinsPage({ region }: { region: Region }) {
         pool={data.pool}
         countries={data.countries}
         foreign={data.foreign}
+        abroad={data.abroad}
       />
     </div>
   );

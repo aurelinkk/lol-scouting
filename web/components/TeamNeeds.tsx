@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { MercatoSlot, MercatoTeam } from "./MercatoBoard";
 import { fmtScore } from "@/lib/format";
-import { contractsFromMercato, signedFromMercato } from "@/lib/mercato/signed";
+import { contractsFromMercato, mergeSigned, type Signed, signedFromMercato } from "@/lib/mercato/signed";
 import { useLiveMercato } from "@/lib/mercato/useLive";
 import { isResident, originLabel, originOf } from "@/lib/origin";
 import { playerLink, type Region, REGION_INFO, teamLink } from "@/lib/region";
@@ -29,7 +29,20 @@ export interface Candidate {
   region?: Region;
   /** Score dans sa propre région (final est alors ramené à l'échelle de la région affichée) */
   regional?: number;
+  /** Chance de montée en 1re division / d'être recruté par un top club de 2e division (modèles) */
+  up?: number;
+  club?: number;
 }
+
+type SortKey = "final" | "up" | "club";
+const SORTS: { key: SortKey; label: string; hint: string }[] = [
+  { key: "final", label: "Score", hint: "Les meilleurs au score cette saison" },
+  { key: "up", label: "Prospects 1re division", hint: "Chance de montée en 1re division (modèle de montée)" },
+  { key: "club", label: "Recrue top club 2e division", hint: "Chance d'être recruté par un club du haut de la 2e division (Galions, KC Blue, Solary...)" },
+];
+const AGES: { value: number | null; label: string }[] = [
+  { value: null, label: "tous" }, { value: 21.9, label: "≤ 21" }, { value: 23.9, label: "≤ 23" }, { value: MAX_AGE, label: "≤ 26" },
+];
 
 const ROLES = ["Top", "Jungle", "Mid", "Bot", "Support"];
 const SHORT_LIST = 5;
@@ -60,6 +73,7 @@ export default function TeamNeeds({
   pool,
   countries,
   foreign = [],
+  abroad = {},
   only,
 }: {
   region: Region;
@@ -70,6 +84,8 @@ export default function TeamNeeds({
   countries: Record<string, string>;
   /** Meilleurs joueurs disponibles des autres régions, par poste */
   foreign?: { region: Region; label: string; byRole: Record<string, Candidate[]> }[];
+  /** Signatures dans les mercatos des autres régions */
+  abroad?: Record<string, Signed>;
   /** Page équipe : n'afficher que cette équipe (le reste du mercato sert pour les joueurs déjà signés) */
   only?: string[];
 }) {
@@ -81,11 +97,26 @@ export default function TeamNeeds({
   const liveTeams = live?.mercato.teams ?? null;
 
   const all = liveTeams ?? baseTeams;
-  const signed = useMemo(() => signedFromMercato(all, region), [all, region]);
+  const signed = useMemo(() => mergeSigned(signedFromMercato(all, region), abroad), [all, region, abroad]);
   const contracts = useMemo(() => contractsFromMercato(all), [all]);
+  // Ligue affichée : 1re division d'abord, puis 2e, puis 3e division
+  const leagues = useMemo(() => {
+    const rank = (tier?: string) => ({ LEC: 0, ERL1: 1, ERL2: 2 })[tier ?? ""] ?? 3;
+    const tierOf = new Map(all.map((t) => [t.league, t.tier]));
+    return [...new Set(all.map((t) => t.league))].sort((a, b) =>
+      a === R.top ? -1 : b === R.top ? 1 : rank(tierOf.get(a)) - rank(tierOf.get(b)) || a.localeCompare(b));
+  }, [all, R.top]);
+  const [league, setLeague] = useState(R.top);
   const topTeams = only
     ? all.filter((t) => only.includes(t.team) || (t.former_team && only.includes(t.former_team)))
-    : all.filter((t) => t.tier === "LEC" && t.league === R.top);
+    : all.filter((t) => t.league === league);
+  const lowLeague = (topTeams[0]?.tier ?? "LEC") !== "LEC";
+  // Tri et âge : prospects / score pour la 1re division, recrues de top club pour la 2e division
+  const [sortBy, setSortBy] = useState<SortKey | null>(null);
+  const sortKey: SortKey = sortBy ?? (lowLeague ? "club" : "final");
+  const [ageMax, setAgeMax] = useState<number | null | undefined>(undefined);
+  const maxAge = ageMax === undefined ? (lowLeague ? null : MAX_AGE) : ageMax;
+  const valueOf = (c: Candidate) => (sortKey === "final" ? c.final : (c[sortKey] ?? -1));
 
   const countryOfName = (name: string): string | undefined =>
     Object.values(pool).flat().find((c) => c.name === name)?.country ?? countries[name] ?? countries[short(name)];
@@ -98,9 +129,57 @@ export default function TeamNeeds({
 
   return (
     <div className="space-y-4">
+      {!only && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Ligue">
+            {leagues.map((l) => (
+              <button
+                key={l}
+                role="tab"
+                aria-selected={l === league}
+                onClick={() => setLeague(l)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  l === league ? "border-accent bg-accent/15 text-ink" : "border-border text-ink-2 hover:border-accent hover:text-ink"
+                }`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
+        <span className="uppercase tracking-wide text-ink-3">Proposer</span>
+        {SORTS.map((o) => (
+          <button
+            key={o.key}
+            onClick={() => setSortBy(o.key)}
+            title={o.hint}
+            aria-pressed={sortKey === o.key}
+            className={`rounded-full border px-2.5 py-0.5 transition-colors ${
+              sortKey === o.key ? "border-accent bg-accent/15 text-ink" : "border-border hover:border-accent hover:text-ink"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+        <span className="ml-2 uppercase tracking-wide text-ink-3">Âge</span>
+        {AGES.map((a) => (
+          <button
+            key={a.label}
+            onClick={() => setAgeMax(a.value)}
+            aria-pressed={maxAge === a.value}
+            className={`rounded-full border px-2.5 py-0.5 transition-colors ${
+              maxAge === a.value ? "border-accent bg-accent/15 text-ink" : "border-border hover:border-accent hover:text-ink"
+            }`}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-2">
         <span>
-          <b className="text-ink">{openCount}</b> poste{openCount > 1 ? "s" : ""} à pourvoir en {R.top}
+          <b className="text-ink">{openCount}</b> poste{openCount > 1 ? "s" : ""} à pourvoir en {only ? R.top : league}
           {liveTeams && " · mercato à jour en ligne"}
         </span>
         <label className="flex cursor-pointer items-center gap-2">
@@ -133,7 +212,7 @@ export default function TeamNeeds({
                   className="ml-auto rounded border border-border px-1.5 py-0.5 text-[11px] text-ink-3"
                   title={imports.length ? `Imports : ${imports.map(short).join(", ")}` : "Aucun import"}
                 >
-                  {limit === 0 ? "aucun import autorisé" : `imports ${imports.length}/${limit}`}
+                  {lowLeague ? `${imports.length} non-résident${imports.length > 1 ? "s" : ""}` : limit === 0 ? "aucun import autorisé" : `imports ${imports.length}/${limit}`}
                 </span>
               </header>
               <ul className="divide-y divide-border">
@@ -150,8 +229,9 @@ export default function TeamNeeds({
                   // contrat mais remplacé (ex : Poby chez NAVI) reste proposé.
                   const available = (pool[s.role] ?? [])
                     .filter((c) => !taken.has(short(c.name)) && !signed[c.id])
-                    .filter((c) => c.age === undefined || c.age <= MAX_AGE)
-                    .filter((c) => importOk || isResident(c.country, c.name, region));
+                    .filter((c) => maxAge === null || c.age === undefined || c.age <= maxAge)
+                    .filter((c) => lowLeague || importOk || isResident(c.country, c.name, region))
+                    .sort((a, b) => valueOf(b) - valueOf(a));
                   const n = more[key] ? LONG_LIST : SHORT_LIST;
                   const top = available.slice(0, n);
                   // joueurs de 1re division sans club : toujours proposés, même plus bas
@@ -221,7 +301,16 @@ export default function TeamNeeds({
                                     {year <= season - 1 ? "fin de contrat" : `sous contrat → ${year}`}
                                   </span>
                                 )}
-                                <span className="ml-auto shrink-0 font-semibold tabular-nums">{fmtScore(c.final)}</span>
+                                {sortKey !== "final" && c[sortKey] !== undefined && (
+                                  <span
+                                    className="ml-auto shrink-0 rounded px-1 text-[10px] font-semibold tabular-nums"
+                                    style={{ background: `color-mix(in srgb, ${sortKey === "up" ? "var(--gold)" : "var(--series-3)"} 35%, transparent)` }}
+                                    title={sortKey === "up" ? "Chance de montée en 1re division" : "Chance d'être recruté par un top club de 2e division"}
+                                  >
+                                    {Math.round(c[sortKey]! * 100)} %
+                                  </span>
+                                )}
+                                <span className={`${sortKey === "final" ? "ml-auto " : ""}shrink-0 font-semibold tabular-nums`}>{fmtScore(c.final)}</span>
                               </li>
                             );
                           })}
@@ -233,10 +322,10 @@ export default function TeamNeeds({
                               </Button>
                             </li>
                           )}
-                          {limit > 0 && !importOk && (
+                          {!lowLeague && limit > 0 && !importOk && (
                             <li className="text-[11px] text-ink-3">Places d&apos;import prises : imports non proposés.</li>
                           )}
-                          {importOk && foreign.some((f) => f.byRole[s.role]?.length) && (
+                          {!lowLeague && importOk && foreign.some((f) => f.byRole[s.role]?.length) && (
                             <li className="pt-1.5">
                               <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
                                 Imports possibles · {limit - others} place{limit - others > 1 ? "s" : ""}
