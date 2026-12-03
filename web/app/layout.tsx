@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
-import { CodeXmlIcon, CrosshairIcon } from "lucide-react";
+import { CodeXmlIcon } from "lucide-react";
+import { LogoMark, Wordmark } from "@/components/Logo";
 import "./globals.css";
 import DeepRunner from "@/components/DeepRunner";
 import GlobalSearch from "@/components/GlobalSearch";
@@ -30,12 +31,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="sticky top-0 z-20 border-b border-border/70 bg-bg/75 backdrop-blur-md print:hidden">
           <div className="mx-auto flex max-w-screen-2xl items-center gap-3 px-4 py-2.5 sm:gap-5">
             <Link href="/" className="group flex shrink-0 items-center gap-2" aria-label="LoL Scouting, accueil">
-              <span className="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-accent to-[#7a5cff] text-white shadow-[0_0_18px_-4px_var(--accent)]">
-                <CrosshairIcon className="size-4.5" strokeWidth={2.25} />
-              </span>
-              <span className="hidden text-[15px] font-semibold tracking-tight sm:block">
-                LoL <span className="text-gold">Scouting</span>
-              </span>
+              <LogoMark className="size-8 shrink-0 transition-transform group-hover:-rotate-3" />
+              <Wordmark className="hidden sm:inline-flex" />
             </Link>
             <Nav />
             <div className="ml-auto" />
