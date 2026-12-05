@@ -145,15 +145,15 @@ export default function TeamNeeds({
   return (
     <div className="space-y-4">
       {!only && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Ligue">
+        <div className="-mx-4 px-4 md:mx-0 md:px-0">
+          <div className="scroll-row md-wrap gap-1" role="tablist" aria-label="Ligue">
             {leagues.map((l) => (
               <button
                 key={l}
                 role="tab"
                 aria-selected={l === league}
                 onClick={() => setLeague(l)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors md:py-1 ${
                   l === league ? "border-accent bg-accent/15 text-ink" : "border-border text-ink-2 hover:border-accent hover:text-ink"
                 }`}
               >
@@ -163,7 +163,7 @@ export default function TeamNeeds({
           </div>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
+      <div className="scroll-row md-wrap -mx-4 items-center gap-2 px-4 text-xs text-ink-2 md:mx-0 md:px-0">
         <span className="uppercase tracking-wide text-ink-3">Proposer</span>
         {SORTS.map((o) => (
           <button
@@ -203,7 +203,7 @@ export default function TeamNeeds({
         </label>
         <span className="flex items-center gap-3">
           {(Object.keys(NEED) as Need[]).map((k) => (
-            <span key={k} className="flex items-center gap-1">
+            <span key={k} className="flex items-center gap-1 whitespace-nowrap">
               <span className="h-2 w-2 rounded-full" style={{ background: NEED[k].color }} />
               {NEED[k].label}
             </span>

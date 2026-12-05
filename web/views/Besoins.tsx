@@ -111,7 +111,7 @@ export default function BesoinsPage({ region }: { region: Region }) {
           de {R.top} sans club compris. Tri au choix : score, chance de montée en {R.top} (prospects), ou chance d&apos;être recruté
           par un top club de 2e division (joueurs confirmés pour gagner tout de suite). Suit le mercato en direct.
         </p>
-        <p className="mt-1 text-xs text-ink-3">
+        <p className="mt-1 hidden text-xs text-ink-3 md:block">
           {region === "kr"
             ? "La LCK ne prend aucun import : seuls les joueurs coréens sont proposés."
             : `Règle de Riot : au moins 3 résidents dans le cinq de départ, donc 2 imports au plus. Quand les places sont prises, les imports ne sont plus proposés.${

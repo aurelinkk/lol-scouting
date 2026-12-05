@@ -388,8 +388,8 @@ export default function MercatoBoard({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Tabs value={league} onValueChange={setLeague}>
-          <TabsList aria-label="Ligue">
+        <Tabs value={league} onValueChange={setLeague} className="-mx-4 max-w-[100vw] px-4 md:mx-0 md:max-w-none md:px-0">
+          <TabsList aria-label="Ligue" className="scroll-row md-wrap max-w-full justify-start">
             {leagues.map((l) => (
               <TabsTrigger key={l} value={l}>
                 {l}

@@ -14,7 +14,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { parseAsBoolean, parseAsFloat, parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { Avatar, PlayerName, TeamLogo } from "../Images";
-import { Columns3Icon, LinkIcon, PencilLineIcon, RotateCcwIcon, SearchIcon, StarIcon } from "lucide-react";
+import { ArrowDownWideNarrowIcon, Columns3Icon, LinkIcon, PencilLineIcon, RotateCcwIcon, SearchIcon, SlidersHorizontalIcon, StarIcon } from "lucide-react";
 import { NumberChip, Segmented, SelectChip, ToggleChip } from "./controls";
 import NoteDialog from "./NoteDialog";
 import { Button } from "@/components/ui/button";
@@ -354,6 +354,93 @@ export default function DataExplorer({
     );
   }
 
+  // ---- Carte d'un joueur (téléphone) ---------------------------------------
+  const pctChip = (v: number | undefined, color: string, label: string, title: string) =>
+    v === undefined ? null : (
+      <span
+        className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
+        style={{ background: `color-mix(in srgb, ${color} ${Math.min(55, Math.round(v * 70) + 10)}%, transparent)` }}
+        title={title}
+      >
+        {label} {v < 0.01 ? "<1" : Math.round(v * 100)} %
+      </span>
+    );
+  function renderCard(r: RankingRow, rank: number) {
+    const t = tintOf(r);
+    const team = isCurrent ? (r.current_team ?? r.team) : r.team;
+    const logo = isCurrent ? (r.current_logo ?? r.logo) : r.logo;
+    const p = promoOf(r) ?? (r.tier !== "LEC" ? promoted[`${r.season}:${r.id}`] : undefined);
+    const sg = signedOf(r);
+    const o = originOf(r.country, r.name);
+    const w = watch.list[r.id];
+    const live = (m: Record<string, [number, string]> | undefined) => m?.[r.id]?.[0];
+    return (
+      <div
+        key={r.id}
+        className="relative overflow-hidden rounded-2xl border border-border bg-surface"
+        style={{ background: t.bg ? `linear-gradient(${t.bg}, ${t.bg}), var(--surface)` : undefined }}
+      >
+        {t.bar && <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: t.bar }} />}
+        <div className="flex items-center gap-3 p-3 pl-3.5">
+          <Link href={playerLink(region, r.id)} className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="relative shrink-0">
+              <Avatar name={r.name} src={r.photo} size={44} />
+              <span className="absolute -bottom-1 -left-1 rounded-full border border-border bg-surface px-1 text-[10px] font-semibold tabular-nums text-ink-3">
+                {rank}
+              </span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-[15px] font-semibold text-ink">
+                  <PlayerName name={r.name} />
+                </span>
+                {o && !isResident(r.country, r.name, region) && (
+                  <span className="shrink-0 rounded px-1 text-[10px] font-semibold" style={{ background: `var(--origin-${o.toLowerCase()})`, color: "var(--origin-ink)" }}>
+                    {originLabel(o, r.country)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 truncate text-xs text-ink-3">
+                <span className="shrink-0 text-ink-2">{r.role}</span>·
+                <TeamLogo team={team} src={logo} size={14} />
+                <span className="truncate">{team}</span>
+              </div>
+              <div className="truncate text-xs text-ink-3">
+                {r.league_code}
+                {r.age !== undefined && ` · ${r.age_approx ? "~" : ""}${Math.floor(r.age)} ans`} · {r.games} p.
+                {p && <span style={{ color: PROMO_COLOR[p.level] }}> · → {p.team}{p.rumor ? " (rumeur)" : ""}</span>}
+                {!p && sg && <span className="text-ink-2"> · {sg.stays ? `✓ ${next}` : `→ ${sg.team}`}{sg.kind === "rumor" ? " (rumeur)" : ""}</span>}
+              </div>
+            </div>
+          </Link>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <span className="text-lg font-bold tabular-nums text-ink" title={topPercent(r.role_percentile)}>
+              {fmtScore(f.sansniveau ? r.league_score : r.final)}
+            </span>
+            <button
+              onClick={() => watch.toggle(r.id, r.name)}
+              className="grid size-8 place-items-center rounded-full"
+              style={{ color: w ? "var(--gold)" : "var(--text-3)" }}
+              aria-label={w ? `Ne plus suivre ${r.name}` : `Suivre ${r.name}`}
+              aria-pressed={!!w}
+            >
+              <StarIcon className="size-4" fill={w ? "currentColor" : "none"} />
+            </button>
+          </div>
+        </div>
+        {isCurrent && (promotionChance[r.id] !== undefined || stayChance[r.id] !== undefined || clubChance[r.id] !== undefined) && (
+          <div className="flex flex-wrap gap-1.5 border-t border-border/60 px-3.5 py-2">
+            {pctChip(promotionChance[r.id], "var(--gold)", "Montée", "Chance de jouer en 1re division la saison prochaine (profil seul)")}
+            {pctChip(live(liveChance?.up), "var(--gold)", "direct", "Montée corrigée par le mercato en cours")}
+            {pctChip(stayChance[r.id], "var(--accent)", "Reste", "Chance de rester en 1re division (profil seul)")}
+            {pctChip(live(liveChance?.stay), "var(--accent)", "direct", "Maintien corrigé par le mercato en cours")}
+            {pctChip(clubChance[r.id], "var(--series-3)", "Top club", "Chance d'être recruté par un top club de 2e division")}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // ---- Colonnes ----------------------------------------------------------
   const columns = useMemo<ColumnDef<RankingRow>[]>(() => {
     const num = (key: keyof RankingRow, header: string, meta: Partial<Meta> & { group: Meta["group"] }, cell?: (r: RankingRow) => React.ReactNode): ColumnDef<RankingRow> => ({
@@ -486,7 +573,7 @@ export default function DataExplorer({
       });
     if (isCurrent && Object.keys(clubChance).length)
       cols.push({
-        id: "club",
+        id: "clubp",
         header: "Top club ERL",
         accessorFn: (r) => clubChance[r.id],
         sortUndefined: "last",
@@ -637,6 +724,12 @@ export default function DataExplorer({
     getSortedRowModel: getSortedRowModel(),
   });
   const tableRows = table.getRowModel().rows;
+  // Tris proposés sur téléphone (parmi les colonnes existantes)
+  const mobileSorts = [
+    { id: "final", label: "Score" }, { id: "promo", label: "Montée" }, { id: "promo_live", label: "Montée direct" },
+    { id: "clubp", label: "Top club ERL" }, { id: "stay", label: "Reste" }, { id: "stay_live", label: "Reste direct" },
+    { id: "trend", label: "Progression" }, { id: "age", label: "Âge (plus jeunes)" }, { id: "games", label: "Parties" },
+  ].filter((o) => columns.some((c) => c.id === o.id));
 
   // ---- Défilement virtualisé ---------------------------------------------
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -655,6 +748,12 @@ export default function DataExplorer({
   }, [f.poste, f.niveau, f.ligue, f.origine, f.age, f.parties, f.q, f.lec, f.libres, f.liste, f.contrat, season]);
 
   // ---- Barre de filtres ----------------------------------------------------
+  // Téléphone : filtres secondaires repliés derrière « Filtres », liste en cartes
+  const [moreFilters, setMoreFilters] = useState(false);
+  const activeFilters = [f.niveau, f.ligue, f.origine, f.age !== null, f.parties !== 10, f.lec, f.libres, f.liste, f.contrat, f.sansniveau]
+    .filter(Boolean).length;
+  const [mobileCount, setMobileCount] = useState(60);
+  useEffect(() => setMobileCount(60), [f.poste, f.niveau, f.ligue, f.origine, f.age, f.parties, f.q, f.lec, f.libres, f.liste, f.contrat, season, f.tri]);
   const tiers = [
     ...(f.lec ? [{ value: "LEC", label: R.top }] : []),
     { value: "ERL1", label: tierName("ERL1", region) },
@@ -688,23 +787,27 @@ export default function DataExplorer({
     <div className="space-y-3">
       {/* Vues rapides : selon pour qui on scoute */}
       {isCurrent && (
-        <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Vues rapides">
-          <span className="text-xs uppercase tracking-wide text-ink-3">Je scoute pour</span>
+        <div
+          className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 text-sm [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+          role="group"
+          aria-label="Vues rapides"
+        >
+          <span className="shrink-0 text-xs uppercase tracking-wide text-ink-3">Je scoute pour</span>
           {(
             [
               { key: "final", label: "Meilleurs joueurs", hint: "Les meilleurs au score cette saison, tous âges (hors 1re division)", set: { tri: null, libres: null, age: null } },
               { key: "promo", label: `Prospects ${R.top}`, hint: `Les plus proches d'une place en 1re division (${R.top} ou ailleurs) : modèle de montée`, set: { tri: "promo", libres: null, age: null } },
-              { key: "club", label: "Top club ERL", hint: "Les plus susceptibles d'être recrutés par un club du haut de la 2e division (Galions, KC Blue, Solary...), sans club pour la saison prochaine", set: { tri: "club", libres: true, age: null } },
+              { key: "clubp", label: "Top club ERL", hint: "Les plus susceptibles d'être recrutés par un club du haut de la 2e division (Galions, KC Blue, Solary...), sans club pour la saison prochaine", set: { tri: "clubp", libres: true, age: null } },
             ] as const
           ).map((v) => {
-            const active = (f.tri || "final") === v.key && (v.key !== "club" || f.libres);
+            const active = (f.tri || "final") === v.key && (v.key !== "clubp" || f.libres);
             return (
               <button
                 key={v.key}
                 onClick={() => setF({ ...v.set, lec: null, niveau: null, ligue: null, ordre: null })}
                 title={v.hint}
                 aria-pressed={active}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors md:py-1 ${
                   active ? "border-accent bg-accent/15 text-ink" : "border-border text-ink-2 hover:border-accent hover:text-ink"
                 }`}
               >
@@ -721,7 +824,7 @@ export default function DataExplorer({
         className="space-y-3 card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.04)] sm:p-4"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-56 flex-1 sm:max-w-sm">
+          <div className="relative w-full min-w-0 flex-1 sm:w-auto sm:min-w-56 sm:max-w-sm">
             <SearchIcon aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
             <input
               type="search"
@@ -732,21 +835,35 @@ export default function DataExplorer({
               className="h-9 w-full rounded-full border border-border bg-surface-2 pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-ink-3 focus:border-accent focus:bg-surface"
             />
           </div>
+          <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
           <Segmented
             label="Saison"
             value={String(season)}
             onChange={(v) => setF({ saison: Number(v) === lastSeason ? null : Number(v) })}
             options={[...seasons].reverse().map((s) => ({ value: String(s), label: String(s) }))}
           />
+          </div>
+          <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
           <Segmented
             label="Poste"
             value={f.poste}
             onChange={(v) => setF({ poste: v || null })}
             options={[{ value: "", label: "Tous" }, ...ROLES.map((r) => ({ value: r, label: r }))]}
           />
+          </div>
+          <button
+            onClick={() => setMoreFilters((v) => !v)}
+            aria-expanded={moreFilters}
+            className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium md:hidden ${
+              activeFilters ? "border-accent bg-accent/15 text-ink" : "border-border text-ink-2"
+            }`}
+          >
+            <SlidersHorizontalIcon className="size-3.5" />
+            Filtres{activeFilters ? ` · ${activeFilters}` : ""}
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`${moreFilters ? "flex" : "hidden"} flex-wrap items-center gap-2 md:flex`}>
           {(R.hasErl2 || f.lec) && (
             <SelectChip label="Niveau" value={f.niveau} onChange={(v) => setF({ niveau: v || null })} options={tiers} allLabel="Tous" />
           )}
@@ -812,9 +929,26 @@ export default function DataExplorer({
             Déjà un club pour {next}
           </Legend>
         )}
-        <Legend color={PROMO_COLOR.top}>Monte en {R.top}</Legend>
-        {R.hasEm && <Legend color={PROMO_COLOR.second}>Monte en {tierName("ERL1", region)}</Legend>}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <span className="hidden md:contents">
+          <Legend color={PROMO_COLOR.top}>Monte en {R.top}</Legend>
+          {R.hasEm && <Legend color={PROMO_COLOR.second}>Monte en {tierName("ERL1", region)}</Legend>}
+        </span>
+        <label className="ml-auto flex items-center gap-1.5 md:hidden">
+          <ArrowDownWideNarrowIcon className="size-4 text-ink-3" />
+          <span className="sr-only">Trier par</span>
+          <select
+            value={sortId}
+            onChange={(e) => setF({ tri: e.target.value === "final" ? null : e.target.value, ordre: e.target.value === "age" ? "asc" : null })}
+            className="h-8 rounded-full border border-border bg-surface-2 px-3 text-xs text-ink"
+          >
+            {mobileSorts.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="ml-auto hidden flex-wrap items-center gap-2 md:flex">
           <Popover>
             <PopoverTrigger asChild>
               <Button>
@@ -861,9 +995,28 @@ export default function DataExplorer({
       {error && <p className="text-sm text-critical">{error}</p>}
 
       {/* Tableau */}
+      {/* Téléphone : cartes */}
+      <div className="space-y-2 md:hidden">
+        {!rows && !error && <p className="p-4 text-sm text-ink-3">Chargement…</p>}
+        {rows && !tableRows.length && <p className="card p-4 text-sm text-ink-3">Aucun joueur avec ces filtres.</p>}
+        {tableRows.slice(0, mobileCount).map((row, i) => renderCard(row.original, i + 1))}
+        {tableRows.length > mobileCount && (
+          <Button variant="soft" size="lg" className="w-full" onClick={() => setMobileCount((n) => n + 60)}>
+            Voir 60 de plus · {tableRows.length - mobileCount} restants
+          </Button>
+        )}
+        {!isDefault && (
+          <Button variant="ghost" className="w-full" onClick={reset}>
+            <RotateCcwIcon />
+            Réinitialiser les filtres
+          </Button>
+        )}
+      </div>
+
+      {/* Grand écran : tableau */}
       <div
         ref={scrollRef}
-        className="relative h-[calc(100dvh-15rem)] min-h-[26rem] overflow-auto card"
+        className="relative hidden h-[calc(100dvh-15rem)] min-h-[26rem] overflow-auto card md:block"
       >
         {!rows && !error && <p className="p-4 text-sm text-ink-3">Chargement…</p>}
         {rows && (

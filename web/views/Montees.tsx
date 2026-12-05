@@ -184,7 +184,7 @@ function PromotionSeason({ promo, region, during = false }: { promo: Promotion; 
                   <Link
                     key={p.id}
                     href={playerLink(region, p.id)}
-                    className="flex gap-3 rounded-md border border-border p-3 hover:bg-surface-2"
+                    className="flex min-w-0 gap-3 rounded-md border border-border p-3 hover:bg-surface-2"
                   >
                     <Avatar name={p.name} src={p.photo} size={56} />
                     <div className="min-w-0 flex-1 space-y-1">

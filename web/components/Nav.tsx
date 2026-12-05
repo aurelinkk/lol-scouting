@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PopoverClose } from "@radix-ui/react-popover";
-import { ChevronDownIcon } from "lucide-react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import {
+  ArrowLeftRightIcon, ChevronDownIcon, ChevronRightIcon, CodeXmlIcon, HomeIcon, MenuIcon, TrendingUpIcon, UsersIcon, XIcon,
+} from "lucide-react";
+import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { link, REGION_INFO, type Region, REGIONS, regionFromPath, stripRegion } from "@/lib/region";
 
@@ -58,7 +62,7 @@ export default function Nav() {
   const current = stripRegion(pathname);
   return (
     <>
-      <div className="flex shrink-0 rounded-full border border-border bg-surface-2/60 p-0.5 text-[11px]" role="group" aria-label="Région">
+      <div className="hidden shrink-0 rounded-full border border-border bg-surface-2/60 p-0.5 text-[11px] md:flex" role="group" aria-label="Région">
         {REGIONS.map((r) => (
           <Link
             key={r}
@@ -73,7 +77,7 @@ export default function Nav() {
           </Link>
         ))}
       </div>
-      <nav className="-mx-1 flex min-w-0 items-center gap-0.5 overflow-x-auto px-1 text-sm [scrollbar-width:none]">
+      <nav className="-mx-1 hidden min-w-0 items-center gap-0.5 overflow-x-auto px-1 text-sm [scrollbar-width:none] md:flex">
         {GROUPS.map((g) => {
           const items = g.items.filter((n) => region === "eu" || !n.eu_only);
           if (!items.length) return null;
@@ -121,6 +125,154 @@ export default function Nav() {
           );
         })}
       </nav>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Téléphone : région en menu déroulant dans l'en-tête, onglets en bas de l'écran
+
+/** Choix de la région (téléphone) : bouton « EU ▾ » */
+export function MobileRegion() {
+  const pathname = usePathname() ?? "/";
+  const region = regionFromPath(pathname);
+  return (
+    <Popover>
+      <PopoverTrigger
+        className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-border bg-surface-2/60 pl-3 pr-2 text-xs font-semibold text-ink md:hidden"
+        aria-label={`Région : ${REGION_INFO[region].name}`}
+      >
+        {REGION_INFO[region].short}
+        <ChevronDownIcon className="size-3.5 text-ink-3" />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-56 p-1.5">
+        {REGIONS.map((r) => (
+          <PopoverClose asChild key={r}>
+            <Link
+              href={switchTo(pathname, r)}
+              aria-current={r === region ? "true" : undefined}
+              className={`flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-sm ${r === region ? "bg-accent-soft font-medium text-ink" : "text-ink-2"}`}
+            >
+              <span className="w-9 font-semibold">{REGION_INFO[r].short}</span>
+              <span className="text-xs text-ink-3">{REGION_INFO[r].name}</span>
+            </Link>
+          </PopoverClose>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const TABS: { path: string; label: string; icon: typeof HomeIcon; match: string[] }[] = [
+  { path: "/", label: "Accueil", icon: HomeIcon, match: ["/", "/ligues"] },
+  { path: "/donnees", label: "Joueurs", icon: UsersIcon, match: ["/donnees", "/joueurs", "/comparer"] },
+  { path: "/rosters", label: "Mercato", icon: ArrowLeftRightIcon, match: ["/rosters", "/besoins", "/equipes"] },
+  { path: "/montees", label: "Montées", icon: TrendingUpIcon, match: ["/montees"] },
+];
+
+/** Barre d'onglets en bas de l'écran (téléphone), comme une app ; « Plus » ouvre toutes les pages */
+export function MobileTabBar() {
+  const pathname = usePathname() ?? "/";
+  const region = regionFromPath(pathname);
+  const current = stripRegion(pathname);
+  const [open, setOpen] = useState(false);
+  const isOn = (m: string[]) => m.some((x) => (x === "/" ? current === "/" : current.startsWith(x)));
+  const anyTab = TABS.some((t) => isOn(t.match));
+  return (
+    <>
+      <nav
+        aria-label="Navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border/80 bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden print:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5">
+          {TABS.map((t) => {
+            const on = isOn(t.match);
+            const Icon = t.icon;
+            return (
+              <Link
+                key={t.path}
+                href={link(region, t.path)}
+                aria-current={on ? "page" : undefined}
+                className={`flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-medium ${on ? "text-ink" : "text-ink-3"}`}
+              >
+                <span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${on ? "bg-accent-soft text-accent" : ""}`}>
+                  <Icon className="size-[19px]" strokeWidth={on ? 2.3 : 1.9} />
+                </span>
+                {t.label}
+              </Link>
+            );
+          })}
+          <button
+            onClick={() => setOpen(true)}
+            className={`flex flex-col items-center gap-0.5 py-2 text-[10.5px] font-medium ${!anyTab ? "text-ink" : "text-ink-3"}`}
+            aria-label="Toutes les pages"
+          >
+            <span className={`grid h-7 w-12 place-items-center rounded-full ${!anyTab ? "bg-accent-soft text-accent" : ""}`}>
+              <MenuIcon className="size-[19px]" />
+            </span>
+            Plus
+          </button>
+        </div>
+      </nav>
+
+      <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] md:hidden" />
+          <DialogPrimitive.Content
+            className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-3xl border-t border-border bg-surface px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3 shadow-2xl md:hidden"
+            aria-describedby={undefined}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" aria-hidden />
+            <div className="mb-2 flex items-center justify-between">
+              <DialogPrimitive.Title className="text-base font-semibold">Toutes les pages</DialogPrimitive.Title>
+              <DialogPrimitive.Close className="grid size-9 place-items-center rounded-full text-ink-3 hover:bg-surface-2" aria-label="Fermer">
+                <XIcon className="size-5" />
+              </DialogPrimitive.Close>
+            </div>
+            {GROUPS.map((g) => {
+              const items = g.items.filter((n) => region === "eu" || !n.eu_only);
+              if (!items.length) return null;
+              return (
+                <div key={g.label} className="mb-3">
+                  <div className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{g.label}</div>
+                  <div className="overflow-hidden rounded-2xl border border-border bg-surface-2/40">
+                    {items.map((n) => {
+                      const href = n.eu_only || n.global ? n.path : link(region, n.path);
+                      const on = n.path === "/" ? current === "/" : current.startsWith(n.path);
+                      return (
+                        <Link
+                          key={n.path}
+                          href={href}
+                          onClick={() => setOpen(false)}
+                          className={`flex items-center gap-3 border-b border-border/60 px-3.5 py-3 last:border-0 ${on ? "bg-accent-soft" : ""}`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[15px] font-medium text-ink">{n.label}</div>
+                            <div className="truncate text-xs text-ink-3">{n.hint}</div>
+                          </div>
+                          <ChevronRightIcon className="size-4 shrink-0 text-ink-3" />
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+            <Link
+              href="/technique"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-3 rounded-2xl border border-border bg-surface-2/40 px-3.5 py-3"
+            >
+              <CodeXmlIcon className="size-4 text-ink-3" />
+              <div className="flex-1">
+                <div className="text-[15px] font-medium text-ink">Technique</div>
+                <div className="text-xs text-ink-3">Calcul du score, modèles, stack</div>
+              </div>
+              <ChevronRightIcon className="size-4 text-ink-3" />
+            </Link>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     </>
   );
 }

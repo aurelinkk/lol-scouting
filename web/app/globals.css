@@ -196,6 +196,35 @@ body {
   margin: 9mm;
 }
 
+/* Téléphone : une rangée qui défile au doigt au lieu de s'étaler sur plusieurs lignes */
+.scroll-row {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.scroll-row::-webkit-scrollbar { display: none; }
+.scroll-row > * { flex-shrink: 0; }
+@media (min-width: 768px) {
+  .scroll-row.md-wrap { flex-wrap: wrap; overflow: visible; }
+}
+
+/* Téléphone : l'introduction d'une page (paragraphe sous le titre) tient sur 3 lignes,
+   un toucher la déplie (script dans layout.tsx) */
+@media (max-width: 767px) {
+  main h1 + p {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+  main h1 + p.open { -webkit-line-clamp: unset; display: block; }
+  main h1 + p:not(.open)::after { content: ""; }
+}
+
 @media print {
   html,
   body {

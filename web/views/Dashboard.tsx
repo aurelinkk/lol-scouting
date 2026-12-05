@@ -202,7 +202,7 @@ export default function Dashboard({ region }: { region: Region }) {
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-surface via-surface to-accent-soft/40 px-6 py-8 sm:px-10 sm:py-10">
+      <section className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-surface via-surface to-accent-soft/40 px-5 py-6 sm:px-10 sm:py-10">
         <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-80 rounded-full bg-accent/20 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute -bottom-28 right-40 size-64 rounded-full bg-gold/10 blur-3xl" />
         <div className="relative max-w-3xl">
@@ -210,7 +210,7 @@ export default function Dashboard({ region }: { region: Region }) {
             <span className="size-1.5 rounded-full bg-gold shadow-[0_0_8px_var(--gold)]" />
             Saison {season} · {R.name}
           </div>
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-4xl">
             Repérer les talents <span className="bg-gradient-to-r from-accent to-gold bg-clip-text text-transparent">avant tout le monde</span>
           </h1>
           <p className="mt-3 text-sm text-ink-2 sm:text-base">
