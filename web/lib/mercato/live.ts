@@ -21,6 +21,8 @@ import { fetchSheepNews, sheepRumors } from "./sheep";
 const API = "https://lol.fandom.com/api.php";
 const ROLES = ["Top", "Jungle", "Mid", "Bot", "Support"];
 const NOT_A_TEAM = new Set(["Free Agent", "Retired", "Inactive", "Unknown", "None", ""]);
+const ACADEMY = /^(.+?)\s+(Academy|Academia|Challengers|Youth|Young|Rookies|Development|Next)$/i;
+const ACADEMY_LEAGUE: Partial<Record<Region, string>> = { na: "NACL", kr: "LCKCL", cn: "AME" };
 
 type Row = Record<string, string>;
 
@@ -175,6 +177,30 @@ export async function refreshMercato(region: Region): Promise<LiveMercato | null
   }
 
   const teamOf = (name: string) => m.teams.find((t) => t.team === name || t.former_team === name);
+  // Nouvelles équipes (pas de match la saison passée) : académie d'un club de 1re
+  // division citée par un transfert ou une rumeur (Shopify Rebellion Academy, 2027),
+  // placée dans la 2e division où jouent les académies de la région. Même règle
+  // que mercato.py (add_new_teams), pour les équipes apparues depuis l'export.
+  const tops = new Set(m.teams.filter((t) => t.tier === "LEC").map((t) => t.team));
+  const lows = m.teams.filter((t) => t.tier === "ERL1").map((t) => t.league);
+  const academyLeague =
+    ACADEMY_LEAGUE[region] ??
+    [...new Set(lows)].sort((a, b) => lows.filter((x) => x === b).length - lows.filter((x) => x === a).length)[0];
+  const cited = new Set([...changes.filter((c) => c.dir === "Join").map((c) => c.team), ...rumors.map((r) => r.te)]);
+  for (const name of cited) {
+    const hit = name?.match(ACADEMY);
+    if (!hit || !academyLeague || !tops.has(hit[1]) || teamOf(name)) continue;
+    m.teams.push({
+      league: academyLeague,
+      tier: "ERL1",
+      team: name,
+      former_team: "",
+      team_source: "nouvelle équipe",
+      coaches: [],
+      changed: true,
+      slots: ROLES.map((role) => ({ role, before: null, after: null, left: null, right: null, status: "", to: null, url: null })),
+    } as unknown as MercatoTeam);
+  }
   const events: Event[] = [];
   for (const c of changes) {
     const role = roleOf(c.role);
@@ -368,6 +394,8 @@ export async function refreshMercato(region: Region): Promise<LiveMercato | null
     for (const s of t.slots) {
       const bs = bt?.slots.find((x) => x.role === s.role);
       const extras = (x?: MercatoSlot | null) => (x?.after_extra ?? []).map((p) => nameOf(p)).join("/");
+      // poste vide d'une nouvelle équipe (personne avant ni après) : rien à annoncer
+      if (!s.before && !s.after && !(s.after_extra ?? []).length) continue;
       const sameSlot = !!bs && nameOf(bs.after) === nameOf(s.after) && bs.status === s.status && extras(bs) === extras(s);
       // seule la destination du joueur de départ a changé (Paduck, déjà remplacé en rumeur, signe en LCK CL)
       const newDest = sameSlot && !!s.to?.team && s.to.team !== bs?.to?.team;

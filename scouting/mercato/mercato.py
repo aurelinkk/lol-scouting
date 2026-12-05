@@ -480,6 +480,46 @@ def add_contract_ends(board, season):
     return board
 
 
+# Nouvelles équipes (pas de match la saison passée) : académie d'un club de 1re
+# division (« Shopify Rebellion Academy » pour 2027), placée dans la 2e division
+# où jouent les académies de la région ; ou saisie à la main.
+ACADEMY_SUFFIX = re.compile(r"^(?P<parent>.+?)\s+(Academy|Academia|Challengers|Youth|Young|Rookies|Development|Next)$", re.I)
+ACADEMY_LEAGUE = {"na": "NACL", "kr": "LCKCL", "cn": "AME"}
+NEW_TEAMS_FILE = f"{CORRECTIONS_DIR}/new_teams.csv"
+
+
+def add_new_teams(board, changes, rumors, season):
+    """Ajoute au mercato les équipes nouvelles citées par un transfert ou une rumeur."""
+    from scouting.config.regions import REGION
+    teams = set(board["team"])
+    tops = set(board.loc[board["tier"] == "LEC", "team"])
+    default_league = ACADEMY_LEAGUE.get(REGION)
+    if not default_league:
+        low = board.loc[board["tier"] == "ERL1", "league"]
+        default_league = low.mode().iloc[0] if len(low) else None
+    wanted = {}  # équipe -> (ligue, niveau)
+    if os.path.exists(NEW_TEAMS_FILE):
+        manual = pd.read_csv(NEW_TEAMS_FILE, dtype=str).fillna("")
+        leagues = set(board["league"])
+        for _, r in manual[manual["season"] == str(season)].iterrows():
+            if r["league"] in leagues and r["team"] not in teams:
+                tier = board.loc[board["league"] == r["league"], "tier"].iloc[0]
+                wanted[r["team"]] = (r["league"], tier)
+    joins = set(changes.loc[changes["direction"] == "Join", "team"]) | set(rumors["team_end"])
+    for name in sorted(str(t) for t in joins if isinstance(t, str)):
+        m = ACADEMY_SUFFIX.match(name)
+        if name in teams or name in wanted or not m or m.group("parent") not in tops or not default_league:
+            continue
+        wanted[name] = (default_league, "ERL1")
+    if not wanted:
+        return board
+    print(f"  Nouvelles équipes au mercato : {', '.join(wanted)}")
+    rows = [{"league": lg, "tier": tier, "team": t, "role": role, "before": None, "base_tournament": "",
+             "former_team": "", "team_source": "nouvelle équipe", "after": None, "status": "", "source": ""}
+            for t, (lg, tier) in wanted.items() for role in SLOTS]
+    return pd.concat([board, pd.DataFrame(rows)], ignore_index=True)
+
+
 def build_mercato(games, season, refresh=False):
     """Effectif projeté de `season` pour chaque équipe LEC / ERL1 de `season - 1`."""
     board = base_rosters(games, season - 1)
@@ -493,6 +533,7 @@ def build_mercato(games, season, refresh=False):
     board["source"] = ""
     rumors, changes = fetch_events(season, refresh=refresh)
     rumors = add_sheep_rumors(rumors, changes, board, season, refresh)
+    board = add_new_teams(board, changes, rumors, season)
     teams = set(board["team"])
 
     # Noms parfois en minuscules dans Leaguepedia ("kyeahoo") : on reprend
